@@ -1834,3 +1834,35 @@ fn test_deserialization_playlist_item_with_malformed_episodes() {
     assert!(matches!(id, PlayableId::Episode(_)));
     assert_eq!(id.id(), "4IBGQd8aV4j6WGqGOjdJmE");
 }
+
+#[test]
+#[wasm_bindgen_test]
+fn test_full_album_missing_genres() {
+    let json = r#"
+    {
+      "album_type": "album",
+      "artists": [],
+      "copyrights": [],
+      "external_ids": {},
+      "external_urls": {},
+      "href": "https://api.spotify.com/v1/albums/4aawyAB9vmqN3uQ7FjRGTy",
+      "id": "4aawyAB9vmqN3uQ7FjRGTy",
+      "images": [],
+      "name": "Global Warming",
+      "release_date": "2012-11-16",
+      "release_date_precision": "day",
+      "tracks": {
+        "href": "https://api.spotify.com/v1/albums/4aawyAB9vmqN3uQ7FjRGTy/tracks?offset=0&limit=50",
+        "items": [],
+        "limit": 50,
+        "next": null,
+        "offset": 0,
+        "previous": null,
+        "total": 0
+      }
+    }
+    "#;
+    let album: FullAlbum = deserialize(json);
+    assert!(album.genres.is_empty());
+    assert_eq!(album.name, "Global Warming");
+}
