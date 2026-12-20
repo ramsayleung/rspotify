@@ -1,6 +1,7 @@
 ## Unreleased
 
 **Bugfixes**
+- Fix: allow missing `genres` field in `FullAlbum` by defaulting to an empty `Vec`
 - Fix: deserialize `null` `is_externally_hosted` in `SimplifiedEpisode` and `FullEpisode` as `false` instead of failing the whole response
 
 ## 0.16.1 (2026.04.13)
