@@ -599,6 +599,8 @@ where
 
     /// Get full details about Spotify playlist.
     ///
+    /// For partial responses, use [`Self::playlist_as`].
+    ///
     /// Parameters:
     /// - playlist_id - the id of the playlist
     /// - market - an ISO 3166-1 alpha-2 country code or the string from_token.
@@ -610,6 +612,18 @@ where
         fields: Option<&str>,
         market: Option<Market>,
     ) -> ClientResult<FullPlaylist> {
+        self.playlist_as(playlist_id, fields, market).await
+    }
+
+    /// Deserializes the response from [`Self::playlist`] for field selections
+    /// such as `tracks.items.track.(id,name)` that omit required model fields.
+    /// Use `serde_json::Value` or a custom type matching the selected fields.
+    async fn playlist_as<T: serde::de::DeserializeOwned>(
+        &self,
+        playlist_id: PlaylistId<'_>,
+        fields: Option<&str>,
+        market: Option<Market>,
+    ) -> ClientResult<T> {
         let params = build_map([("fields", fields), ("market", market.map(Into::into))]);
 
         let url = format!("playlists/{}", playlist_id.id());
@@ -618,6 +632,8 @@ where
     }
 
     /// Gets playlist of a user.
+    ///
+    /// For partial responses, use [`Self::user_playlist_as`].
     ///
     /// Parameters:
     /// - user_id - the id of the user
@@ -631,6 +647,18 @@ where
         playlist_id: Option<PlaylistId<'_>>,
         fields: Option<&str>,
     ) -> ClientResult<FullPlaylist> {
+        self.user_playlist_as(user_id, playlist_id, fields).await
+    }
+
+    /// Deserializes the response from [`Self::user_playlist`] for field selections
+    /// such as `name` that omit required model fields.
+    /// Use `serde_json::Value` or a custom type matching the selected fields.
+    async fn user_playlist_as<T: serde::de::DeserializeOwned>(
+        &self,
+        user_id: UserId<'_>,
+        playlist_id: Option<PlaylistId<'_>>,
+        fields: Option<&str>,
+    ) -> ClientResult<T> {
         let params = build_map([("fields", fields)]);
 
         let url = match playlist_id {
@@ -1158,6 +1186,8 @@ where
     }
 
     /// The manually paginated version of [`Self::playlist_items`].
+    ///
+    /// For partial responses, use [`Self::playlist_items_manual_as`].
     async fn playlist_items_manual(
         &self,
         playlist_id: PlaylistId<'_>,
@@ -1166,6 +1196,21 @@ where
         limit: Option<u32>,
         offset: Option<u32>,
     ) -> ClientResult<Page<PlaylistItem>> {
+        self.playlist_items_manual_as(playlist_id, fields, market, limit, offset)
+            .await
+    }
+
+    /// Deserializes the response from [`Self::playlist_items_manual`] for field selections
+    /// such as `items.item.id,next` that omit required model fields.
+    /// Use `serde_json::Value` or a custom type matching the selected fields.
+    async fn playlist_items_manual_as<T: serde::de::DeserializeOwned>(
+        &self,
+        playlist_id: PlaylistId<'_>,
+        fields: Option<&str>,
+        market: Option<Market>,
+        limit: Option<u32>,
+        offset: Option<u32>,
+    ) -> ClientResult<T> {
         let limit = limit.map(|s| s.to_string());
         let offset = offset.map(|s| s.to_string());
         let params = build_map([
@@ -1227,5 +1272,72 @@ where
         let url = format!("users/{}/playlists", user_id.id());
         let result = self.api_get(&url, &params).await?;
         convert_result(&result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ClientCredsSpotify;
+
+    #[derive(Clone, Debug, Default)]
+    struct ProjectedClient(ClientCredsSpotify);
+
+    #[cfg_attr(target_arch = "wasm32", maybe_async(?Send))]
+    #[cfg_attr(not(target_arch = "wasm32"), maybe_async)]
+    impl BaseClient for ProjectedClient {
+        fn get_config(&self) -> &Config {
+            self.0.get_config()
+        }
+
+        fn get_http(&self) -> &HttpClient {
+            self.0.get_http()
+        }
+
+        fn get_creds(&self) -> &Credentials {
+            self.0.get_creds()
+        }
+
+        fn get_token(&self) -> Arc<Mutex<Option<Token>>> {
+            self.0.get_token()
+        }
+
+        async fn refetch_token(&self) -> ClientResult<Option<Token>> {
+            unreachable!()
+        }
+
+        async fn api_get(&self, url: &str, params: &Query<'_>) -> ClientResult<String> {
+            let response = match url {
+                "playlists/abc" => {
+                    assert_eq!(params["fields"], "tracks.items.track.(id,name)");
+                    r#"{"tracks":{"items":[{"track":{"id":"xyz","name":"Song"}}]}}"#
+                }
+                "playlists/abc/items" => {
+                    assert_eq!(params["fields"], "items.item.id");
+                    assert_eq!(params["limit"], "1");
+                    assert_eq!(params["offset"], "2");
+                    r#"{"items":[{"item":{"id":"xyz"}}]}"#
+                }
+                _ => unreachable!(),
+            };
+            Ok(response.to_owned())
+        }
+    }
+
+    #[maybe_async]
+    #[cfg_attr(feature = "__sync", test)]
+    #[cfg_attr(feature = "__async", tokio::test)]
+    async fn projected_playlist() {
+        let client = ProjectedClient::default();
+        let id = PlaylistId::from_id("abc").unwrap();
+        let fields = Some("tracks.items.track.(id,name)");
+        let playlist: Value = client.playlist_as(id.as_ref(), fields, None).await.unwrap();
+        assert_eq!(playlist["tracks"]["items"][0]["track"]["name"], "Song");
+
+        let page: Value = client
+            .playlist_items_manual_as(id, Some("items.item.id"), None, Some(1), Some(2))
+            .await
+            .unwrap();
+        assert_eq!(page["items"][0]["item"]["id"], "xyz");
     }
 }
