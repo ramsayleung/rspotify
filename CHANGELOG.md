@@ -1,5 +1,8 @@
 ## Unreleased
 
+**New features**
+- ([#591](https://github.com/ramsayleung/rspotify/pull/591)) Add `playlist_as`, `user_playlist_as`, and `playlist_items_manual_as` to deserialize selected playlist fields into a caller-chosen type.
+
 **Bugfixes**
 - Fix: allow missing `genres` field in `FullAlbum` by defaulting to an empty `Vec`
 - Fix: deserialize `null` `is_externally_hosted` in `SimplifiedEpisode` and `FullEpisode` as `false` instead of failing the whole response
